@@ -28,6 +28,9 @@ Sources:
 
 - Downs and Vogel, *Computers & Chemical Engineering* (1993), [DOI](https://doi.org/10.1016/0098-1354(93)80018-I).
 - Bathelt et al., *IFAC-PapersOnLine* (2015), [DOI](https://doi.org/10.1016/j.ifacol.2015.08.199).
+- Liu et al. (2024), *IEEE Transactions on Industrial Informatics*, [DOI](https://doi.org/10.1109/TII.2023.3332112).
+- Särkkä and Solin (2019), *Applied Stochastic Differential Equations*, [DOI](https://doi.org/10.1017/9781108186735).
+- Zhang et al. (2022), *Journal of Process Control*, [DOI](https://doi.org/10.1016/j.jprocont.2022.04.019).
 - [Six-mode TEP dataset](https://github.com/Lichen0102/Multi-mode-Fault-Diagnosis-Datasets-with-TE-process).
 
 ## Batch Distillation (`bd/processed`)
@@ -62,6 +65,10 @@ Sources:
 - Werner et al., [DOI](https://doi.org/10.1016/j.compchemeng.2026.109827).
 
 The sources support the underlying data and schedule; the fixed response is the study's synthetic construction.
+
+## Downstream labels
+
+`downstream_labels/bd/` contains the fixed BD seed-1 annotations used by E3: 1716 training and 454 test labels, with SHA-256 provenance in `manifest.json`. These are automatic labels, not ground truth, and are used only by E3. TEP labels can be exported from the trained E1 seed-1 model as described in [experiments/README.md](../experiments/README.md).
 
 ## Verification
 

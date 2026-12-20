@@ -32,7 +32,7 @@ def collect(roots,process):
 def main():
     p=argparse.ArgumentParser(description=__doc__); p.add_argument('--process',choices=('tep','bd'),required=True); p.add_argument('--e1',type=Path,default=ROOT/'results/E1'); p.add_argument('--baselines',type=Path,nargs='*',default=[]); a=p.parse_args()
     with (a.e1/a.process/'test/runs.csv').open(newline='') as f:
-        rows=[dict(process=r['process'],method=r['method'],seed=int(r['seed']),**{k:float(v) for k,v in r.items() if k not in ('process','method','seed')}) for r in csv.DictReader(f)]
+        rows=[dict(process=r['process'],method=r['method'],seed=int(r['seed']),**{k:float(v) for k,v in r.items() if k not in ('process','method','seed')}) for r in csv.DictReader(f) if r['method']=='TANO']
     rows+=collect(a.baselines,a.process)
     per_seed=[]
     for method,seed in sorted({(r['method'],r['seed']) for r in rows}):

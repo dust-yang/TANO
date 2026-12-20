@@ -37,7 +37,7 @@ def main():
     effects=[]
     for seed in a.seeds:
         s={r['method']:r['acc'] for r in rows if r['seed']==seed}
-        effects.append(dict(seed=seed,csd_local=s['A3']-s['A1'],csd_dynamic=s['TANO']-s['A2'],dad_ordinary=s['A2']-s['A1'],dad_shared=s['TANO']-s['A3'],interaction=s['TANO']-s['A2']-s['A3']+s['A1']))
+        effects.append(dict(seed=seed,actor_local=s['A3']-s['A1'],actor_dynamic=s['TANO']-s['A2'],dynamic_ordinary=s['A2']-s['A1'],dynamic_shared=s['TANO']-s['A3'],interaction=s['TANO']-s['A2']-s['A3']+s['A1']))
     write_rows(a.out/a.process/'effects.csv',effects)
 
 if __name__=='__main__': main()
