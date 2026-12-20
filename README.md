@@ -1,89 +1,130 @@
 # TANO
 
-Semi-supervised automatic delay annotation for continuous industrial I/O data.
+Semi-supervised continuous time-delay annotation for industrial input–output data, based on few-shot relation learning, dynamic response assistance and a candidate-conditioned shared actor.
 
 ## Installation
 
-The experiments use PyTorch 2.6.0. TEP was run with Python 3.12.7 and PyTorch 2.6.0+cu126; BD CPU experiments use Python 3.11.18 and PyTorch 2.6.0+cpu. The remaining dependencies are listed in `requirements.txt`.
-
-CPU:
+Python 3.11/3.12 and PyTorch 2.6 (CPU or CUDA 12.6). The paper reports the Intel Core i7-10750H CPU, 16 GB RAM and NVIDIA RTX 2070 Max-Q (8 GB). TANO runs on CPU; HPL and SSR-RCUS on BD and neural downstream models use CUDA. The CPU thread count is controlled by `--threads` (default 4). Keep the software build and thread settings fixed when repeating a comparison. `requirements.txt` specifies compatible dependency ranges.
 
 ```bash
-python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -r requirements.txt
-```
-
-For CUDA, replace `cpu` in the PyTorch index URL with `cu126`. TEP and BD TANO use CPU. BD HPL and SSR-RCUS and the neural downstream models use CUDA (RTX 2070 Max-Q); RF uses CPU. Local hardware: Windows 11, Intel Core i7-10750H, 16 GB RAM. Keep the environment fixed within each comparison; exact numerical agreement across software builds is not guaranteed.
-
-## Run
-
-From the repository root:
-
-```bash
+pip install -r requirements.txt
 python data/verify.py
-python experiments/tep/main.py --mechanism ARX --seed 1 --device cpu
-python experiments/cross_process/run.py --methods TANO --seeds 1 11 101 1001 2026 --jobs 1
 ```
 
-TEP uses the same five seeds: `1 11 101 1001 2026`. Each run writes `fewshot/` and `TANO/` under `outputs/`, including the final model, labels, candidate distributions and metrics. Ablation runs also retain intermediate diagnostics. Training budgets and final endpoints are fixed in the configuration files.
+The processed TEP and Batch Distillation (BD) datasets are included in [data/](data/README.md). Model weights and generated annotations are not included.
+
+## Training and evaluation
+
+Run all commands from the repository root.
+
+```bash
+python code/main.py fewshot --process tep --seed 1
+python code/main.py train --process tep --seed 1 --diagnostics
+python code/main.py evaluate --process tep --seed 1
+```
+
+Use `--process bd` for BD and repeat for seeds 1, 11, 101, 1001 and 2026. TANO trains on CPU; `--threads` sets the thread count. Settings are in `code/settings.py`. Few-shot models and TANO results are saved in `results/fewshot/` and `results/TANO/`, respectively. The `--diagnostics` flag saves intermediate results for E1. Use `annotate` instead of `evaluate` to generate labels without reading evaluation truth.
 
 ## Experiments
 
-| Paper section | Code |
-|---|---|
-| 5.2 Overall annotation performance | `experiments/tep/`, `cross_process/`, `baselines/`, `main_analysis.py` |
-| 5.3 Ablation | `experiments/ablation/` |
-| 5.4 Label reuse | `experiments/downstream/` |
-| 5.5 Unseen operating conditions | `experiments/holdout/` |
-| 5.6 Annotation analysis | `experiments/evidence/` |
+For E1, E2, E4 and E6, repeat the TEP commands with `--process bd`.
 
-See [experiments/README.md](experiments/README.md) for commands and parameters. TANO configurations are in `experiments/configs/`.
+### E1. Main comparison
 
-## Data
+```bash
+python -m experiments.E1.run --process tep
+python experiments/E1/run_baselines.py --method all --repeats 1
+python experiments/E1/run_bd_baselines.py --method tcn --seed 1
+python -m experiments.E1.summary --process tep --baselines outputs/baselines
+python -m experiments.E1.summary --process bd --baselines outputs/BD
+python -m experiments.E1.analysis --process tep
+```
 
-See [data/README.md](data/README.md) for TEP (ARX, SOPDT and Wiener–Hammerstein) and [data/Batch-Distillation/README.md](data/Batch-Distillation/README.md) for BD. The fixed processed TEP arrays are provided; the original upstream arrays and TEP generation scripts are not included. BD construction scripts are included. The fixed downstream label inputs are in `data/annotation_labels/`. Evaluation labels are not used in TANO training.
+Baseline methods: `tcn`, `mt`, `hpl`, `rcus`, `timesiam`. Run each baseline once per seed for both datasets. Report the mean and sample standard deviation across the five seeds. Use `E1.analysis --baseline-runs` to include baseline candidate evidence. Add `--device cuda --fast-cuda` for nondeterministic GPU acceleration of HPL or SSR-RCUS.
+
+### E2. Ablation
+
+| Variant | Candidate-conditioned shared actor | Dynamic response assistance |
+|---|---|---|
+| A1 | No | No |
+| A2 | No | Yes |
+| A3 | Yes | No |
+| TANO | Yes | Yes |
+
+```bash
+python -m experiments.E2.run train --process tep --seed 1 --variant A1
+python -m experiments.E2.run evaluate --process tep
+```
+
+Train A1–A3 for all five seeds before evaluation.
+
+### E3. Downstream label reuse
+
+```bash
+python -m experiments.E3.prepare_labels --seeds 1
+python experiments/E3/code/main.py --task supervision --model rf --device cpu --seeds 1 11 101 1001 2026
+python experiments/E3/code/main.py --task supervision --model mlp --device cuda --seeds 1 11 101 1001 2026
+python experiments/E3/code/main.py --task response --device cuda --seeds 1 11 101 1001 2026
+python experiments/E3/code/summarize.py --plots
+```
+
+The TANO labels and manual subsets use seed 1. Downstream training uses all five seeds. Ground-truth alignment is a retrospective reference. Response models: LSTM, TSMixer, DLinear, PatchTST, TiDE and TimeMixer.
+
+### E4. Reference-label budget
+
+```bash
+python -m experiments.E4.run --process tep --budget 5
+python -m experiments.E4.summary
+```
+
+Repeat for budgets 5, 10, 15 and 20, including calibration labels. Budget 20 reuses E1.
+
+### E5. Operating-condition generalization
+
+```bash
+python -m experiments.E5.run --process tep --mode 1
+python -m experiments.E5.summary --process tep
+python -m experiments.E5.run --process bd
+```
+
+Repeat for TEP Modes 1–6, then summarize. Mode 6 and the six held-out BD conditions reuse E1.
+
+### E6. Annotation analysis
+
+```bash
+python -m experiments.E6.run --process tep
+```
+
+NCC, TDMI, OE(1) and OE(2) are calibrated using the 20 reference labels and compared with TANO on the test set. The integer offset is fixed after calibration. Top-three review ceilings assume perfect human selection among the candidates.
 
 ## References
 
-The implementations adapt published methods to the delay annotation task. Dataset sources and construction references are given in the data documentation.
+Data sources and construction: [data/README.md](data/README.md).
 
-### TANO
+The implementation adapts published methods to the delay annotation task.
 
-- HyRSM++: Wang et al. (2024). [HyRSM++: Hybrid relation guided temporal set matching for few-shot action recognition](https://doi.org/10.1016/j.patcog.2023.110110). *Pattern Recognition*, 147, 110110.
-- sLSTM: Beck et al. (2024). [xLSTM: Extended Long Short-Term Memory](https://arxiv.org/abs/2405.04517). *Advances in Neural Information Processing Systems*, 37.
-- Representation distillation: Romero et al. (2015). [FitNets: Hints for Thin Deep Nets](https://arxiv.org/abs/1412.6550). ICLR.
-- Temporal context: Vaswani et al. (2017). [Attention Is All You Need](https://arxiv.org/abs/1706.03762). *Advances in Neural Information Processing Systems*, 30.
-- Shared set mapping: Zaheer et al. (2017). [Deep Sets](https://arxiv.org/abs/1703.06114). *Advances in Neural Information Processing Systems*, 30.
-- Action representations: Jain et al. (2020). [Generalization to New Actions in Reinforcement Learning](https://proceedings.mlr.press/v119/jain20b.html). ICML.
-- Residual critic: Deka et al. (2023). [ARC – Actor Residual Critic for Adversarial Imitation Learning](https://proceedings.mlr.press/v205/deka23a.html). CoRL.
-- Reinforcement learning: Sutton and Barto (1998). *Reinforcement Learning: An Introduction*. MIT Press.
-- Uni-RL: Xu et al. (2025). [Uni-RL: Unifying Online and Offline RL via Implicit Value Regularization](https://papers.nips.cc/paper_files/paper/2025/hash/c0f721d329c1a10546869c783e866fb7-Abstract-Conference.html). *Advances in Neural Information Processing Systems*, 38.
+Core methods:
+- HyRSM++: Wang et al., *Pattern Recognition*, 147, 110110 (2024). [DOI](https://doi.org/10.1016/j.patcog.2023.110110).
+- xLSTM/sLSTM: Beck et al., NeurIPS 2024. [Paper](https://arxiv.org/abs/2405.04517).
+- Transformer: Vaswani et al., NeurIPS 2017. [Paper](https://arxiv.org/abs/1706.03762).
+- Shared set mapping: Zaheer et al., NeurIPS 2017. [Paper](https://arxiv.org/abs/1703.06114).
+- Action representations: Jain et al., ICML 2020. [Paper](https://proceedings.mlr.press/v119/jain20b.html).
+- Residual critic: Deka et al., CoRL 2023. [Paper](https://proceedings.mlr.press/v205/deka23a.html).
+- Uni-RL: Xu et al., NeurIPS 2025. [Paper](https://papers.nips.cc/paper_files/paper/2025/hash/c0f721d329c1a10546869c783e866fb7-Abstract-Conference.html).
 
-### Labeling baselines
+Labeling baselines:
+- TCN: Bai et al. (2018). [Paper](https://arxiv.org/abs/1803.01271).
+- Mean Teacher: Tarvainen and Valpola, NeurIPS 2017. [Paper](https://arxiv.org/abs/1703.01780).
+- Heteroscedastic Pseudo-Labels: Sun et al., NeurIPS 2025. [DOI](https://doi.org/10.52202/085713-1136).
+- SSR-RCUS: Li et al., AAAI 2026. [Paper](https://ojs.aaai.org/index.php/AAAI/article/view/39487).
+- TimeSiam: Dong et al., ICML 2024. [Paper](https://proceedings.mlr.press/v235/dong24e.html).
 
-| Implementation | Publication |
-|---|---|
-| TCN | Bai, Kolter and Koltun (2018). [An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling](https://arxiv.org/abs/1803.01271). |
-| Mean Teacher | Tarvainen and Valpola (2017). [Mean Teachers Are Better Role Models: Weight-Averaged Consistency Targets Improve Semi-Supervised Deep Learning Results](https://arxiv.org/abs/1703.01780). NeurIPS. |
-| Heteroscedastic-PL | Sun et al. (2025). [Semi-Supervised Regression with Heteroscedastic Pseudo-Labels](https://doi.org/10.52202/085713-1136). NeurIPS. |
-| SSR-RCUS | Li et al. (2026). [Semi-Supervised Regression by Preserving Ranking Relationships Between Close Unlabeled Samples](https://ojs.aaai.org/index.php/AAAI/article/view/39487). AAAI. |
-| UWS | Shin et al. (2022). [Universalizing Weak Supervision](https://openreview.net/forum?id=YpPiNigTzMT). ICLR. |
-| Dugong-Ordinal | Varma et al. (2019). [Multi-Resolution Weak Supervision for Sequential Data](https://arxiv.org/abs/1902.09845). NeurIPS. |
-| TimeSiam | Dong et al. (2024). [TimeSiam: A Pre-Training Framework for Siamese Time-Series Modeling](https://proceedings.mlr.press/v235/dong24e.html). ICML. |
+Downstream models:
+- LSTM: Hochreiter and Schmidhuber, *Neural Computation* (1997). [DOI](https://doi.org/10.1162/neco.1997.9.8.1735).
+- TSMixer: Chen et al., TMLR 2023. [Paper](https://openreview.net/forum?id=wbpxTuXgm0).
+- DLinear: Zeng et al., AAAI 2023. [DOI](https://doi.org/10.1609/aaai.v37i9.26317).
+- PatchTST: Nie et al., ICLR 2023. [Paper](https://arxiv.org/abs/2211.14730).
+- TiDE: Das et al., TMLR 2023. [Paper](https://openreview.net/forum?id=pCbC3aQB5W).
+- TimeMixer: Wang et al., ICLR 2024. [Paper](https://arxiv.org/abs/2405.14616).
 
-### Downstream models
-
-- MLP training: Rumelhart, Hinton and Williams (1986). [Learning Representations by Back-Propagating Errors](https://doi.org/10.1038/323533a0). *Nature*, 323, 533–536.
-- Random forest: Breiman (2001). [Random Forests](https://doi.org/10.1023/A:1010933404324). *Machine Learning*, 45, 5–32.
-- LSTM: Hochreiter and Schmidhuber (1997). [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735). *Neural Computation*, 9, 1735–1780.
-- TSMixer-style: Chen et al. (2023). [TSMixer: An All-MLP Architecture for Time Series Forecasting](https://openreview.net/forum?id=wbpxTuXgm0). *Transactions on Machine Learning Research*.
-- DLinear: Zeng, Chen, Zhang and Xu (2023). [Are Transformers Effective for Time Series Forecasting?](https://doi.org/10.1609/aaai.v37i9.26317). AAAI.
-- PatchTST: Nie, Nguyen, Sinthong and Kalagnanam (2023). [A Time Series Is Worth 64 Words: Long-Term Forecasting with Transformers](https://arxiv.org/abs/2211.14730). ICLR.
-- TiDE: Das, Kong, Leach, Mathur, Sen and Yu (2023). [Long-term Forecasting with TiDE: Time-series Dense Encoder](https://openreview.net/forum?id=pCbC3aQB5W). *Transactions on Machine Learning Research*.
-- TimeMixer: Wang et al. (2024). [TimeMixer: Decomposable Multiscale Mixing for Time Series Forecasting](https://arxiv.org/abs/2405.14616). ICLR.
-
-### Candidate support
-
-- Correlation-based delay estimation: Knapp and Carter (1976). [The generalized correlation method for estimation of time delay](https://doi.org/10.1109/TASSP.1976.1162830). *IEEE Transactions on Acoustics, Speech, and Signal Processing*, 24(4), 320–327. NCC here is ordinary normalized cross-correlation, not a full GCC implementation.
-- Output-error identification: Dong et al. (2017). [Identification of discrete-time output error model for industrial processes with time delay subject to load disturbance](https://doi.org/10.1016/j.jprocont.2016.11.007). *Journal of Process Control*, 50, 40–55.
-- Ljung (1999). *System Identification: Theory for the User*, 2nd ed. Prentice Hall. OE(1) and OE(2) are local, simplified output-error fits, not full reproductions of the published identification algorithms.
+TDMI uses the nearest-neighbor mutual-information estimator of Kraskov, Stögbauer and Grassberger, *Physical Review E* 69, 066138 (2004), [DOI](https://doi.org/10.1103/PhysRevE.69.066138).

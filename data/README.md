@@ -1,75 +1,70 @@
-# Semi-synthetic delay datasets
+# Semi-synthetic industrial I/O datasets
 
-The TEP-derived datasets are described below. The BD main experiment uses a separate [Batch Distillation dataset](Batch-Distillation/README.md) with a distributed response kernel and a 1-s sampling interval.
+The inputs are derived from public industrial data; the outputs are synthesized. The labels represent injected integer input delays, excluding response-model inertia.
 
-The three processed semi-synthetic datasets use scaled reactor pressure XMEAS(7) from the public six-mode Tennessee Eastman Process (TEP) data. The upstream full-variable files, original simulation models and source MAT files are not included. Responses are semi-synthetic; the reference delay is the injected input shift, not a directly measured industrial delay or the total dynamic response lag.
+| Dataset | Sampling interval | Window (samples) | Candidates (samples) | Reference labels | Training windows | Test windows |
+|---|---:|---:|---:|---:|---:|---:|
+| TEP | 36 s | 100 | 0–25 | 20 | 1,065 | 426 |
+| BD | 1 s | 240 | 0–90 | 20 | 1,716 | 454 |
 
-## Data layout
+Observations are in `semi-synthetic/`, reference labels in `labels/DL/`, and evaluation truth in `evaluation/`. TANO training uses DL and UL_train observations, but not UL truth. UL truth is used for evaluation and the retrospective downstream human/GT reference conditions.
 
-Each mechanism (`ARX`, `SOPDT`, `Wiener-Hammerstein`) has the same directory structure and record identities:
+## TEP (`tep/ARX`)
 
-```text
-<mechanism>/
-  dataset_manifest.json
-  semi-synthetic/
-    DL/                 24 reference observations (four per mode)
-    UL_train/           15 long records (Modes 1–5)
-    UL_test/             6 long records (Modes 1–6)
-    UL_unused/           3 long records (Mode 6)
-  labels/DL/            24 reference-label files
-  evaluation/           included; not a training input
-    window_labels/      reference delays for UL records
-    pointwise_truth/    sample-level delays for DL and UL records
-```
-
-Each mechanism contains 48 observation files, 24 DL label files, 24 UL window-label files and 48 pointwise truth files. The window labels are used for numerical evaluation; pointwise truth preserves the original dataset annotation. Neither is used as UL supervision in TANO.
-
-The main split uses 20 DL labels (Modes 1–5), 1,065 UL training windows and 426 test windows (355 seen, 71 unseen). The four Mode 6 DL references and three `UL_unused` records are retained for alternate operating-condition splits; they are not used by main training. The leave-one-mode-out experiment uses them only when Mode 6 is among the five training modes. The supplied training code uses a fixed record order. Each DL record contains 125 samples and each long record contains 7,201 samples.
-
-Observations are NPZ files with `t_hours`, `x`, `y`, `mode` and `valid_history`. Reference labels include the window indices, input history indices and `window_tau_steps`. The latter is the integer delay for a 100-sample output window. A record's window k (zero-based) uses `x[100*k:100*k+125]` and `y[100*k+25:100*k+125]`; candidate delay j selects the corresponding 100 input samples beginning at `100*k+25-j`. The sample interval is 36 s (0.6 min); candidates are 0–25 steps (0–15 min).
-
-## Construction
-
-Scale the original pressure as `(XMEAS(7) - 2800)/10`. The delay is constant within each output window and evolves between windows. The discrete OU state and logistic mapping are
+Input: reactor pressure XMEAS(7), normalized by `(pressure-2800)/10`. The delay is constant per output window and follows an OU process with `phi = exp(-60/360)`:
 
 ```text
-phi = exp(-60/360)
 zeta[k] = phi*zeta[k-1] + sqrt(1-phi**2)*xi[k]
-j[k] = round(25/(1 + exp(-lambda*zeta[k])))
-```
-
-where the time unit is minutes, xi is standard normal, and lambda is 1.1065035257523386. The response noise standard deviation in normalized units is 0.03. ARX uses the first-order recursion
-
-```text
-s[n] = 0.81*s[n-1] + 0.27*x[max(0,n-j[k])]
+d[k] = round(25/(1 + exp(-1.1065035257523386*zeta[k])))
+s[n] = 0.81*s[n-1] + 0.27*x[max(0,n-d[k])]
 y[n] = s[n] + epsilon[n]
 ```
 
-with steady-state initialization `s[0] = (0.27/0.19)*x[0]` as documented for the construction. The SOPDT and Wiener–Hammerstein response equations in the manuscript are
+The response starts from `s[0] = (0.27/0.19)*x[0]` and persists across windows. Gaussian response noise has standard deviation 0.03 in normalized units. The original full-variable data and complete generation code are not distributed here; experiments use the fixed processed arrays.
+
+There are 24 reference observations (four per mode), 15 UL_train records in Modes 1–5, six independent R04 test records (one per mode), and three unused Mode 6 continuous records. E1 uses 20 reference labels in Modes 1–5. E5 swaps the held mode. Window `k` uses input `x[100*k:100*k+125]` and output `y[100*k+25:100*k+125]`.
+
+Sources:
+
+- Downs and Vogel, *Computers & Chemical Engineering* (1993), [DOI](https://doi.org/10.1016/0098-1354(93)80018-I).
+- Bathelt et al., *IFAC-PapersOnLine* (2015), [DOI](https://doi.org/10.1016/j.ifacol.2015.08.199).
+- [Six-mode TEP dataset](https://github.com/Lichen0102/Multi-mode-Fault-Diagnosis-Datasets-with-TE-process).
+
+## Batch Distillation (`bd/processed`)
+
+The source contains 119 batch-distillation experiments. P701 provides the input, with fixed-seed excitation (amplitude 0.14, dwell 130–260 s). Delay trajectories are constructed from T703 and FT704 using `build_schedule.py` (quantization, adjacent-change cap and boundary rules). The integer trajectories are applied as pure input shifts; they are not measured plant delays.
+
+A fixed eleven-stage discrete Erlang response uses `r = 11`, `mu = 11.55 s` and `p = r/(r+mu)`:
 
 ```text
-z[n] = a*z[n-1] + (1-a)*x[n-j[k]]
-s[n] = a*s[n-1] + K*(1-a)*f(z[n])
-y[n] = s[n] + epsilon[n]
+q[l] = binomial(l+r-1,r-1)*p**r*(1-p)**l
+x_delayed[t] = x[max(0,t-d[k])]
+y[t] = sum_l q[l]*x_delayed[t-l]
 ```
 
-with `a=0.680672`, `K=1.421053`, `f(z)=z` (SOPDT) or `f(z)=c*tanh(z/c)`, `c=0.5` (Wiener–Hammerstein). Linear time scale and steady-state gain are matched to ARX; the nonlinear mapping has unit derivative at zero. The state persists across windows. These are construction settings, not identified parameters of the original TEP plant. The supplied archives contain fixed arrays but not the original generation scripts; the complete initialization and random-number implementation of the alternative response models are not reconstructed here. The numerical SOPDT/W–H settings above follow the manuscript.
+The kernel is truncated at the `1-1e-10` quantile and normalized. Its mode is 10 samples. The first delay and constant input prehistory initialize the causal filter, which is continuous across windows. No response noise is added. See `construction.json` for exact kernel parameters and the source hash.
 
-Across the supplied datasets, the input arrays, record identities, time axes, history masks and injected window delays are identical; the output arrays differ. Only the response mechanism changes in the response-mechanism analysis (Section 5.6). Train TANO independently on each mechanism. Construction parameters are not model inputs.
+E1 uses 20 of 37 available reference windows (selection seed 1), 75 training records and 23 valid test records. Run002 has no complete window. `manifest.json` fixes reference order; `segments.csv` and `group_split.json` define the independent operating-point split used by E5.
 
-## Sources
+### Rebuilding BD data
 
-- Downs, J. J., & Vogel, E. F. (1993). A plant-wide industrial process control problem. *Computers & Chemical Engineering*. https://doi.org/10.1016/0098-1354(93)80018-I
-- Bathelt et al. (2015). Revision of the Tennessee Eastman process model. https://doi.org/10.1016/j.ifacol.2015.08.199
-- Liu, Z., Li, C., & He, X. (2024). Evidential ensemble preference-guided learning approach for real-time multimode fault diagnosis. *IEEE Transactions on Industrial Informatics*. https://doi.org/10.1109/TII.2023.3332112
-- Six-mode source: https://github.com/Lichen0102/Multi-mode-Fault-Diagnosis-Datasets-with-TE-process
-- Zhang et al. (2022). Identification of errors-in-variables ARX model with time varying time delay. https://doi.org/10.1016/j.jprocont.2022.04.019
-- Särkkä, S., & Solin, A. (2019). Applied stochastic differential equations. https://doi.org/10.1017/9781108186735
-- Schoukens, J., Suykens, J., & Ljung, L. (2009). Wiener–Hammerstein Benchmark. 15th IFAC Symposium on System Identification. https://researchportal.vub.be/en/publications/wiener-hammerstein-benchmark/
-- Wiener–Hammerstein benchmark site: https://www.nonlinearbenchmark.org/benchmarks/wiener-hammerstein
+```bash
+python data/bd/processed/build_schedule.py --raw /path/to/raw --out source_bd
+python data/bd/processed/build_e10.py --archive /path/to/Batch_Distillation.zip --out rebuilt_bd
+```
 
-Please cite Liu, Li and He (2024) when using these datasets, together with Downs and Vogel (1993) for the TEP model. The processed observations remain derived from the upstream dataset; citation does not supersede its applicable distribution terms. No ownership of the upstream data is claimed.
+The first command requires the original sensor, actuator and simulation-configuration ZIP files (prefixes `01_Batch_`, `02_Batch_`, `14_Batch_`). Package its output under `Batch_Distillation/` in the source ZIP before running the second command. The rebuilt data are in `rebuilt_bd/datasets/E10/processed`. Raw files and intermediate archives are not distributed here.
 
-## Integrity and downstream inputs
+Sources:
 
-Run `python data/verify.py` from the repository root to verify the supplied numerical assets. `annotation_labels/` contains the five fixed automatic-label inputs for Section 5.4, not training inputs for TANO. The original TEP generation scripts are not included; the fixed arrays permit reproduction of the annotation experiments without regenerating upstream data.
+- Arweiler et al., *Batch Distillation Data for Developing Machine Learning Anomaly Detection Methods*, *Scientific Data* 13, 513 (2026), [DOI](https://doi.org/10.1038/s41597-026-07124-3).
+- Betlem, *Chemical Engineering Science* (2000), [DOI](https://doi.org/10.1016/S0009-2509(99)00584-9).
+- Werner et al., [DOI](https://doi.org/10.1016/j.compchemeng.2026.109827).
+
+The sources support the underlying data and schedule; the fixed response is the study's synthetic construction.
+
+## Verification
+
+```bash
+python data/verify.py
+```

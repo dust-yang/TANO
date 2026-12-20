@@ -1,8 +1,0 @@
-{
-  "seed": 1,
-  "epochs": 100,
-  "warm": 174,
-  "updates": 1200,
-  "refresh_steps": 174,
-  "interval": 100
-}
