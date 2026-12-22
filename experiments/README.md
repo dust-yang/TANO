@@ -1,6 +1,6 @@
 # Experiments
 
-Run from the repository root. The five seeds are `1 11 101 1001 2026`. Each method is trained once per seed; report the mean and sample standard deviation. TANO and TEP baselines run on CPU; BD HPL and SSR-RCUS and the neural downstream models run on CUDA. RF runs on CPU. The paper uses PyTorch 2.6.0, CUDA 12.6, Intel Core i7-10750H, 16 GB RAM and RTX 2070 Max-Q (8 GB). Keep the software build and thread settings fixed.
+Run from the repository root. The five seeds are `1 11 101 1001 2026`. Each method is trained once per seed; report the mean and sample standard deviation. HPL and SSR-RCUS on BD and downstream time-series forecasting on both datasets run on CUDA. All other experiments run on CPU. The paper uses PyTorch 2.6.0, CUDA 12.6, Intel Core i7-10750H, 16 GB RAM and RTX 2070 Max-Q (8 GB). Keep the software build and thread settings fixed.
 
 ## E1. Overall annotation performance
 
@@ -65,7 +65,7 @@ TEP: export the labels from the trained E1 seed-1 model (or supply the original 
 ```bash
 python -m experiments.E3.prepare_labels --seeds 1
 python experiments/E3/code/main.py --task supervision --model rf --device cpu --seeds 1 11 101 1001 2026
-python experiments/E3/code/main.py --task supervision --model mlp --device cuda --seeds 1 11 101 1001 2026
+python experiments/E3/code/main.py --task supervision --model mlp --device cpu --seeds 1 11 101 1001 2026
 python experiments/E3/code/main.py --task response --device cuda --seeds 1 11 101 1001 2026
 python experiments/E3/code/summarize.py
 ```
@@ -74,7 +74,7 @@ BD: the fixed E1 seed-1 labels are included in `data/downstream_labels/bd/`.
 
 ```bash
 python experiments/E3/bd/main.py --task supervision --model rf --device cpu --seeds 1 11 101 1001 2026
-python experiments/E3/bd/main.py --task supervision --model mlp --device cuda --seeds 1 11 101 1001 2026
+python experiments/E3/bd/main.py --task supervision --model mlp --device cpu --seeds 1 11 101 1001 2026
 python experiments/E3/bd/main.py --task response --device cuda --seeds 1 11 101 1001 2026
 python experiments/E3/bd/summarize.py
 ```
