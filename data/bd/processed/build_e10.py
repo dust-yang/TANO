@@ -100,8 +100,6 @@ def build(archive, output, source_hash):
         processed = path.with_name('processed')
         prepare(path, processed)
         write_json(processed / 'construction.json', manifest)
-        (processed/'segments.csv').write_bytes(archive.read(ROOT+'results/segments.csv'))
-        (processed/'group_split.json').write_bytes(archive.read(ROOT+'results/group_split.json'))
         print(f'Exported {model}: full 37 references; model-ready subset of 20', flush=True)
     return kernels, outputs, metadata
 

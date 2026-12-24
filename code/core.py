@@ -246,15 +246,11 @@ class TanoRuntime:
         m.train()
         losses = []
         for _ in range(steps):
-            if self.anch:
-                r, k, d = self.anch[int(ar.integers(len(self.anch)))]
+            r, k, d = self.anch[int(ar.integers(len(self.anch)))]
             q = self.direct[int(dr.integers(len(self.direct)))]
-            if self.anch:
-                s, _, _ = m(self.inputs(r, k))
-                l1 = F.cross_entropy(s[None], torch.tensor([d]))
-            else:
-                l1 = torch.zeros(())
+            s, _, _ = m(self.inputs(r, k))
             z, _, _ = m(self.inputs(self.refs[q['id']], 0))
+            l1 = F.cross_entropy(s[None], torch.tensor([d]))
             l2 = F.cross_entropy(z[None], torch.tensor([q['tau_steps']]))
             loss = l1 + l2
             if not torch.isfinite(loss):
@@ -291,53 +287,30 @@ class TanoRuntime:
                     held_nll=nll(temp),
                     prior='TANO bounded L + 0.25 clip(D)')
 
-    def decision_records(self, L, D=None, cal=None, records=None, anchors=None):
+    def decision_records(self, L, D, cal=None, records=None, anchors=None):
         records = self.ul if records is None else records
         anchors = self.anchors if anchors is None else anchors
         if cal is None:
-            cal = self.calibrate_combined(L, D) if D is not None else self.calibration_local(L)
+            cal = self.calibrate_combined(L, D)
         static = self.static if records is self.ul else self.tr.prepare_static_features(records)
         if records is not self.ul:
             static.update(mean=self.static['mean'], std=self.static['std'])
         rr = []
         for r in records:
             l, z, h = L[r.rid]
+            d, dh = D[r.rid]
             zL = norm(l) / cal['l_gap']
-            if D is not None:
-                d, dh = D[r.rid]
-                zD = norm(d) / cal['d_gap']
-                score = (zL + DYNAMIC_WEIGHT * np.clip(zD, DYNAMIC_LOW, DYNAMIC_HIGH)) * cal['scale']
-            else:
-                score = zL * cal['scale']
+            zD = norm(d) / cal['d_gap']
+            score = (zL + DYNAMIC_WEIGHT * np.clip(zD, DYNAMIC_LOW, DYNAMIC_HIGH)) * cal['scale']
             v = self.tr.build_relation_record(r, score, z, anchors, static['raw'][r.rid])
             v['pure_score'] = l
-            if D is not None:
-                v['dynamic_score'] = d
+            v['dynamic_score'] = d
             rr.append(v)
         self.tr.update_distribution(rr, cal['temperature'], static)
         for r, v in zip(records, rr):
             l, z, h = L[r.rid]
+            d, dh = D[r.rid]
             dl = np.clip(norm(l) / cal['l_gap'] / 10, -5, 0)
-            if D is not None:
-                d, dh = D[r.rid]
-                dd = np.clip(norm(d) / cal['d_gap'] / 10, -5, 0)
-                v['em'] = np.concatenate([unit(h), unit(dh), np.stack([dl, dd], axis=-1)], axis=-1).astype('f')
-            else:
-                v['em'] = np.concatenate([unit(h), dl[..., None]], axis=-1).astype('f')
+            dd = np.clip(norm(d) / cal['d_gap'] / 10, -5, 0)
+            v['em'] = np.concatenate([unit(h), unit(dh), np.stack([dl, dd], axis=-1)], axis=-1).astype('f')
         return rr, cal
-
-    def calibration_local(self, L):
-        lg = gap([L[r.rid][0] for r in self.ul])
-        def combined(rid):
-            return norm(L[rid][0]) / lg
-        scale = .05 / gap([combined(r.rid) for r in self.ul])
-        held_ids = sorted(self.held)
-        hs = np.concatenate([combined(rid) * scale for rid in held_ids])
-        hy = np.array([self.labels[rid] for rid in held_ids])
-        def nll(t):
-            return float(np.mean(logsumexp(hs / t, axis=1) - hs[np.arange(len(hy)), hy] / t))
-        opt = minimize_scalar(lambda x: nll(np.exp(x)) + .1 * (x - np.log(.05)) ** 2,
-                              bounds=(np.log(.01), np.log(1.)), method='bounded')
-        temp = float(max(np.exp(opt.x), .05 / np.log(4)))
-        return dict(l_gap=lg, scale=scale, temperature=temp,
-                    held_correct=int((hs.argmax(1) == hy).sum()), held_nll=nll(temp))

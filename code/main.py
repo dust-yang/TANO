@@ -20,7 +20,6 @@ def main():
     p.add_argument('--split', choices=('train', 'test', 'ul_test_seen', 'ul_test_unseen'), default='test')
     p.add_argument('--data-root', type=Path)
     p.add_argument('--fewshot-dir', type=Path)
-    p.add_argument('--diagnostics', action='store_true')
     p.add_argument('--epochs', type=int, default=100)
     a = p.parse_args()
 
@@ -42,7 +41,7 @@ def main():
 
     if a.command == 'train':
         from training import train_tano
-        train_tano(a.process, a.seed, a.threads, a.out, diagnostics=a.diagnostics)
+        train_tano(a.process, a.seed, a.threads, a.out)
         return
 
     from inference import annotate, save_annotations, labels
@@ -56,7 +55,7 @@ def main():
 
     records, result = annotate(a.process, a.seed, ck, knowledge, a.split, threads=a.threads)
     out = a.out or ROOT / 'results' / a.process / f'seed{a.seed}' / a.split
-    save_annotations(out / 'TANO.npz', result, a.diagnostics)
+    save_annotations(out / 'TANO.npz', result)
 
     rs, fs = fewshot_scores(a.process, a.seed, a.split, a.threads)
     import numpy as np

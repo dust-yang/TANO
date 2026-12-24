@@ -23,10 +23,9 @@ python code/main.py train --process tep --seed 1
 python code/main.py evaluate --process tep --seed 1
 ```
 
-Use `--process bd` for Batch Distillation. HPL and SSR-RCUS on BD and downstream time-series forecasting on both datasets run on CUDA. All other experiments run on CPU. Use `annotate` in place of `evaluate` to generate annotations without reading evaluation truth. `--threads` controls CPU threads. Training settings are in `code/settings.py`.
+Use `--process bd` for Batch Distillation. TANO runs on CPU. Use `annotate` in place of `evaluate` to generate annotations without reading evaluation truth. `--threads` controls CPU threads. Training settings are in `code/settings.py`.
 
 - [`code/`](code/): TANO implementation.
 - [`data/`](data/README.md): datasets and construction details.
-- [`experiments/`](experiments/README.md): experiment commands, settings and references.
 
 Model weights and run outputs are generated locally.

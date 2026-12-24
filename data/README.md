@@ -3,11 +3,16 @@
 The inputs are derived from public industrial data; the outputs are synthesized. The labels represent injected integer input delays, excluding response-model inertia.
 
 | Dataset | Sampling interval | Window (samples) | Candidates (samples) | Reference labels | Training windows | Test windows |
-|---|---:|---:|---:|---:|---:|---:|
-| TEP | 36 s | 100 | 0–25 | 20 | 1,065 | 426 |
-| BD | 1 s | 240 | 0–90 | 20 | 1,716 | 454 |
+| ------- | ----------------: | ---------------: | -------------------: | ---------------: | ---------------: | -----------: |
+| TEP     |              36 s |              100 |                0–25 |               20 |            1,065 |          426 |
+| BD      |               1 s |              240 |                0–90 |               20 |            1,716 |          454 |
 
-Observations are in `semi-synthetic/`, reference labels in `labels/DL/`, and evaluation truth in `evaluation/`. TANO training uses DL and UL_train observations, but not UL truth. UL truth is used for evaluation and the retrospective downstream human/GT reference conditions.
+Observations are in `semi-synthetic/`, reference labels in `labels/DL/`, and evaluation truth in `evaluation/`. TANO training uses DL and UL_train observations. UL truth is used for evaluation.
+
+## Main-experiment files
+
+- **TEP** (`tep/ARX`): `semi-synthetic/DL` and `labels/DL` for Modes 1–5 (20 references), `semi-synthetic/UL_train` (15 records), `semi-synthetic/UL_test` (6 R04 records, Modes 1–6), and `evaluation/window_labels/UL_test` (6 records). `evaluation/window_labels/UL_train` is only for optional train-split evaluation. The Mode 6 reference files, `evaluation/pointwise_truth/`, and `UL_unused/` are retained in the directory but are not read by the main experiment.
+- **BD** (`bd/processed`): `semi-synthetic/DL` and `labels/DL` (20 references selected by `manifest.json`), `semi-synthetic/UL_train` (75 records), `semi-synthetic/UL_test` (23 records), `evaluation/window_labels/UL_test` (23 records), and `manifest.json`. `evaluation/window_labels/UL_train` is only for optional train-split evaluation; `construction.json` documents the fixed synthetic response. `segments.csv` and `group_split.json` are data-construction metadata (kept in the source archive for rebuilding) and are not included in the processed data used by the main experiment.
 
 ## TEP (`tep/ARX`)
 
@@ -20,9 +25,9 @@ s[n] = 0.81*s[n-1] + 0.27*x[max(0,n-d[k])]
 y[n] = s[n] + epsilon[n]
 ```
 
-The response starts from `s[0] = (0.27/0.19)*x[0]` and persists across windows. Gaussian response noise has standard deviation 0.03 in normalized units. The original full-variable data and complete generation code are not distributed here; experiments use the fixed processed arrays.
+The response starts from `s[0] = (0.27/0.19)*x[0]` and persists across windows. Gaussian response noise has standard deviation 0.03 in normalized units. The original simulation data can be found at https://github.com/Lichen0102/Multi-mode-Fault-Diagnosis-Datasets-with-TE-process, and the synthetic code can follow the relevant TEP formulas; the experiments use the preprocessed arrays.
 
-There are 24 reference observations (four per mode), 15 UL_train records in Modes 1–5, six independent R04 test records (one per mode), and three unused Mode 6 continuous records. E1 uses 20 reference labels in Modes 1–5. E5 swaps the held mode. Window `k` uses input `x[100*k:100*k+125]` and output `y[100*k+25:100*k+125]`.
+The main experiment uses 20 reference observations (four per mode for Modes 1–5), 15 UL_train records in Modes 1–5, and six independent R04 test records (one per mode). Stored files also include four Mode 6 reference observations and three Mode 6 continuous records that are not used by the main experiment. Window `k` uses input `x[100*k:100*k+125]` and output `y[100*k+25:100*k+125]`.
 
 Sources:
 
@@ -35,7 +40,7 @@ Sources:
 
 ## Batch Distillation (`bd/processed`)
 
-The source contains 119 batch-distillation experiments. P701 provides the input, with fixed-seed excitation (amplitude 0.14, dwell 130–260 s). Delay trajectories are constructed from T703 and FT704 using `build_schedule.py` (quantization, adjacent-change cap and boundary rules). The integer trajectories are applied as pure input shifts; they are not measured plant delays.
+The source contains 119 batch-distillation experiments. P701 provides the input, with fixed-seed excitation (amplitude 0.14, dwell 130–260 s). Delay trajectories are constructed from T703 and FT704 using `build_schedule.py` (quantization, adjacent-change cap and boundary rules).
 
 A fixed eleven-stage discrete Erlang response uses `r = 11`, `mu = 11.55 s` and `p = r/(r+mu)`:
 
@@ -47,7 +52,7 @@ y[t] = sum_l q[l]*x_delayed[t-l]
 
 The kernel is truncated at the `1-1e-10` quantile and normalized. Its mode is 10 samples. The first delay and constant input prehistory initialize the causal filter, which is continuous across windows. No response noise is added. See `construction.json` for exact kernel parameters and the source hash.
 
-E1 uses 20 of 37 available reference windows (selection seed 1), 75 training records and 23 valid test records. Run002 has no complete window. `manifest.json` fixes reference order; `segments.csv` and `group_split.json` define the independent operating-point split used by E5.
+The main experiment uses the 20 reference windows in `manifest.json` (selection seed 1), 75 training records and 23 valid test records. Run002 has no complete window. `manifest.json` fixes reference order.
 
 ### Rebuilding BD data
 
@@ -65,10 +70,6 @@ Sources:
 - Werner et al., [DOI](https://doi.org/10.1016/j.compchemeng.2026.109827).
 
 The sources support the underlying data and schedule; the fixed response is the study's synthetic construction.
-
-## Downstream labels
-
-`downstream_labels/bd/` contains the fixed BD seed-1 annotations used by E3: 1716 training and 454 test labels, with SHA-256 provenance in `manifest.json`. These are automatic labels, not ground truth, and are used only by E3. TEP labels can be exported from the trained E1 seed-1 model as described in [experiments/README.md](../experiments/README.md).
 
 ## Verification
 

@@ -1,7 +1,0 @@
-"""Experiment entry points and access to the shared implementation."""
-import sys
-from pathlib import Path
-
-CODE = str(Path(__file__).resolve().parents[1] / 'code')
-if CODE not in sys.path:
-    sys.path.insert(0, CODE)

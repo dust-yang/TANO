@@ -34,13 +34,13 @@ def final_tano_run_dir(process: str, seed: int) -> Path:
     return FINAL_TANO_RUNS / process / f'seed{seed}'
 
 
-def model_paths(process, seed, models=None, variant='TANO'):
+def model_paths(process, seed, models=None):
     if models is None:
-        folder = final_tano_run_dir(process, seed) if variant == 'TANO' else RESULTS_DIR / 'E2' / process / f'seed{seed}' / variant
+        folder = final_tano_run_dir(process, seed)
         return folder / '600_pre.pt', folder / '500_models.pt'
     base = Path(models) / process / f'seed{seed}'
-    folder = base / variant
-    if not folder.exists() and variant == 'TANO':
+    folder = base / 'TANO'
+    if not folder.exists():
         folder = base
     knowledge = folder / '500_models.pt'
     if not knowledge.exists():
@@ -51,6 +51,7 @@ def model_paths(process, seed, models=None, variant='TANO'):
 def protocol() -> dict:
     return {
         'method': 'TANO',
+        'variant': 'TANO',
         'seeds': list(SEEDS),
         'schedule': {
             'updates': UPDATES,
@@ -84,10 +85,8 @@ def protocol() -> dict:
             'final_actor_snapshot': '600_pre',
         },
         'candidate_features': {
-            'with_dynamic_dim': 72,
-            'local_only_dim': 47,
-            'with_dynamic': '[unit(h_L), unit(h_D), dl, dd]',
-            'local_only': '[unit(h_L), dl]',
+            'dim': 72,
+            'features': '[unit(h_L), unit(h_D), dl, dd]',
         },
         'fewshot_baseline': {
             'model': 'HyRSM++ few-shot primary member',
