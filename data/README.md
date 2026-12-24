@@ -9,11 +9,6 @@ The inputs are derived from public industrial data; the outputs are synthesized.
 
 Observations are in `semi-synthetic/`, reference labels in `labels/DL/`, and evaluation truth in `evaluation/`. TANO training uses DL and UL_train observations. UL truth is used for evaluation.
 
-## Main-experiment files
-
-- **TEP** (`tep/ARX`): `semi-synthetic/DL` and `labels/DL` for Modes 1–5 (20 references), `semi-synthetic/UL_train` (15 records), `semi-synthetic/UL_test` (6 R04 records, Modes 1–6), and `evaluation/window_labels/UL_test` (6 records). `evaluation/window_labels/UL_train` is only for optional train-split evaluation. The Mode 6 reference files, `evaluation/pointwise_truth/`, and `UL_unused/` are retained in the directory but are not read by the main experiment.
-- **BD** (`bd/processed`): `semi-synthetic/DL` and `labels/DL` (20 references selected by `manifest.json`), `semi-synthetic/UL_train` (75 records), `semi-synthetic/UL_test` (23 records), `evaluation/window_labels/UL_test` (23 records), and `manifest.json`. `evaluation/window_labels/UL_train` is only for optional train-split evaluation; `construction.json` documents the fixed synthetic response. `segments.csv` and `group_split.json` are data-construction metadata (kept in the source archive for rebuilding) and are not included in the processed data used by the main experiment.
-
 ## TEP (`tep/ARX`)
 
 Input: reactor pressure XMEAS(7), normalized by `(pressure-2800)/10`. The delay is constant per output window and follows an OU process with `phi = exp(-60/360)`:
@@ -68,8 +63,6 @@ Sources:
 - Arweiler et al., *Batch Distillation Data for Developing Machine Learning Anomaly Detection Methods*, *Scientific Data* 13, 513 (2026), [DOI](https://doi.org/10.1038/s41597-026-07124-3).
 - Betlem, *Chemical Engineering Science* (2000), [DOI](https://doi.org/10.1016/S0009-2509(99)00584-9).
 - Werner et al., [DOI](https://doi.org/10.1016/j.compchemeng.2026.109827).
-
-The sources support the underlying data and schedule; the fixed response is the study's synthetic construction.
 
 ## Verification
 
